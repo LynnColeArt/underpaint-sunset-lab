@@ -44,13 +44,11 @@ pub fn write(io: std.Io, a: A, s: scene.Scene, path: []const u8) !void {
     defer xml.deinit();
     const out = &xml.writer;
     try out.print("<image w=\"{d}\" h=\"{d}\" version=\"0.0.3\" underpaint-version=\"5\"><stack>", .{ scene.w, scene.h });
-    const stride = @sizeOf(scene.Plane) + 4;
-    var books: [scene.layers.len][]u8 = @splat(&.{});
-    defer for (books) |b| a.free(b);
-    for (scene.animated, 0..) |animated, i| if (animated) {
-        books[i] = try a.alloc(u8, scene.frames * stride);
-    };
-    for (0..scene.frames) |frame| {
+    var all: [scene.layers.len]@import("archive.zig").Book = @splat(.{});
+    const books = all[0..s.count()];
+    defer for (books) |*b| b.deinit(a);
+    for (books) |*b| try b.start();
+    for (0..s.poses()) |frame| {
         scene.render(s, frame, stack);
         if (frame == 0) {
             scene.composite(stack, pixels);
@@ -58,7 +56,7 @@ pub fn write(io: std.Io, a: A, s: scene.Scene, path: []const u8) !void {
             defer a.free(merged);
             try z.add("mergedimage.png", merged);
         }
-        for (books, 0..) |book, i| {
+        for (books, 0..) |*book, i| {
             if (frame == 0) {
                 var buf: [40]u8 = undefined;
                 const name = try std.fmt.bufPrint(&buf, "data/{d}.png", .{i});
@@ -66,19 +64,19 @@ pub fn write(io: std.Io, a: A, s: scene.Scene, path: []const u8) !void {
                 defer a.free(image);
                 try z.add(name, image);
             }
-            if (book.len == 0) continue;
-            const row = book[frame * stride ..][0..stride];
-            std.mem.writeInt(u32, row[0..4], @intCast(1 + frame * s.seconds / 2), .little);
-            @memcpy(row[4..], std.mem.asBytes(&stack[i]));
+            var number: [4]u8 = undefined;
+            std.mem.writeInt(u32, &number, @intCast(1 + frame * 24 * s.seconds / s.poses()), .little);
+            try book.push(a, &number);
+            try book.push(a, std.mem.asBytes(&stack[i]));
         }
     }
     for (0..books.len) |k| {
         const i = books.len - 1 - k;
         try out.print("<layer name=\"{s}\" src=\"data/{d}.png\" underpaint-id=\"{d}\" opacity=\"1\" visibility=\"visible\" composite-op=\"svg:src-over\"", .{ scene.layers[i], i, i + 1 });
-        if (books[i].len > 0) {
+        {
             var buf: [40]u8 = undefined;
             const name = try std.fmt.bufPrint(&buf, "data/cels{d}.bin", .{i});
-            try z.addCompressed(a, name, books[i]);
+            try books[i].finish(a, &z, name);
             try out.print(" underpaint-cels-v1=\"{s}\"", .{name});
         }
         try out.writeAll("/>");
@@ -86,7 +84,7 @@ pub fn write(io: std.Io, a: A, s: scene.Scene, path: []const u8) !void {
     try out.writeAll("</stack></image>");
     try z.add("stack.xml", xml.written());
     const length = @as(u32, s.seconds) * 24;
-    const timeline = try std.json.Stringify.valueAlloc(a, .{ .fps = 24, .length = length, .first = 1, .last = length, .loop = true }, .{});
+    const timeline = try std.json.Stringify.valueAlloc(a, .{ .fps = 24, .length = length, .first = 1, .last = length, .loop = false }, .{});
     defer a.free(timeline);
     try z.add("underpaint/timeline.json", timeline);
     const recipe = try std.json.Stringify.valueAlloc(a, s, .{});

@@ -98,15 +98,19 @@ const controls = [_]Slider{
     .{ .key = "waves", .title = "Waves" },
     .{ .key = "shimmer", .title = "Reflection" },
     .{ .key = "birds", .title = "Birds", .max = 12 },
-    .{ .key = "travel", .title = "Sun travel" },
-    .{ .key = "seconds", .title = "Duration", .min = 2, .max = 12 },
+    .{ .key = "boats", .title = "Sailboats", .max = 5 },
+    .{ .key = "travel", .title = "Sun drift" },
+    .{ .key = "seconds", .title = "Duration", .min = 2, .max = 24 },
+    .{ .key = "pan", .title = "Pan" },
+    .{ .key = "tilt", .title = "Tilt" },
+    .{ .key = "zoom", .title = "End zoom", .min = 60, .max = 180 },
 };
 fn field(i: usize) *u8 {
     inline for (controls, 0..) |s, k| if (i == k) return &@field(model.scene, s.key);
     unreachable;
 }
 fn row(i: usize) f64 {
-    return 165 + f(i) * 47 + @as(f64, if (i >= 4) 50 else 0) + @as(f64, if (i >= 9) 50 else 0);
+    return 155 + f(i) * 36 + @as(f64, if (i >= 4) 30 else 0) + @as(f64, if (i >= 10) 30 else 0) + @as(f64, if (i >= 12) 30 else 0);
 }
 fn draw(frame: usize) void {
     var buf: [180]u8 = undefined;
@@ -115,9 +119,9 @@ fn draw(frame: usize) void {
     dot(51, 37, 20, peach);
     for (0..4) |i| box(30, 37 + f(i) * 5, 42, 2 + f(i) * 0.5, 0, paper);
     label(85, 48, 30, ink, "Sunset Lab");
-    label(272, 43, 12, muted, "640 × 360   /   8 LAYERS");
+    label(272, 43, 12, muted, if (model.scene.boats > 0) "640 × 360   /   9 LAYERS" else "640 × 360   /   8 LAYERS");
     box(655, 20, 142, 38, 9, border);
-    label(673, 44, 13, ink, std.fmt.bufPrintZ(&buf, "Seed  {d}", .{model.scene.seed}) catch "New seed");
+    label(668, 44, 12, ink, std.fmt.bufPrintZ(&buf, "Seed  {d}", .{model.scene.seed}) catch "New seed");
     ring(811, 20, 175, 38, 9, border);
     if (session) |id| {
         dot(827, 39, 4, 0x93d6b2);
@@ -129,7 +133,7 @@ fn draw(frame: usize) void {
     paint(&pixels, 32, 103, 800, 450, 12);
     box(32, 565, 800, 60, 12, panel);
     dot(64, 595, 19, peach);
-    if (model.playing) {
+    if (model.playing and frame < model.scene.poses() - 1) {
         box(58, 588, 4, 14, 1, paper);
         box(66, 588, 4, 14, 1, paper);
     } else {
@@ -139,13 +143,13 @@ fn draw(frame: usize) void {
         c.cairo_line_to(ctx, 59, 603);
         c.cairo_fill(ctx);
     }
-    const phase = f(frame) / sky.frames;
+    const phase = f(frame) / f(model.scene.poses() - 1);
     label(102, 600, 13, ink, std.fmt.bufPrintZ(&buf, "{d:.2} s", .{phase * f(model.scene.seconds)}) catch unreachable);
     box(169, 593, 518, 4, 2, 0x48454e);
     box(169, 593, 518 * phase, 4, 0, peach);
     dot(169 + 518 * phase, 595, 6, ink);
     label(708, 600, 13, muted, std.fmt.bufPrintZ(&buf, "{d}.00 s", .{model.scene.seconds}) catch unreachable);
-    label(775, 600, 11, peach, "LOOP");
+    label(767, 600, 11, peach, "Replay");
     label(32, 657, 11, muted, "COLOR STUDIES");
     for (&thumbs, 0..) |*thumb, i| {
         const x = 32 + 204 * f(i);
@@ -157,21 +161,28 @@ fn draw(frame: usize) void {
     box(860, 103, 308, 680, 14, panel);
     label(882, 136, 11, peach, "SUN");
     label(1094, 136, 12, muted, "Reset");
-    label(882, 374, 11, peach, "LANDSCAPE");
-    label(882, 659, 11, peach, "MOTION");
+    label(882, 308, 11, peach, "LANDSCAPE");
+    label(882, 554, 11, peach, "MOTION");
+    label(882, 656, 11, peach, "CAMERA");
     for (controls, 0..) |ctl, i| {
         const y = row(i);
         const value = field(i).*;
         const t = f(value - ctl.min) / f(ctl.max - ctl.min);
         label(882, y, 13, ink, ctl.title);
-        label(1102, y, 13, if (selected == i) peach else muted, std.fmt.bufPrintZ(&buf, "{d}{s}", .{ value, if (ctl.max == 100) "%" else if (i == 10) " s" else "" }) catch unreachable);
+        const suffix: Text = switch (i) {
+            8, 9 => "",
+            11 => " s",
+            else => "%",
+        };
+        const reading = if (i == 12 or i == 13) std.fmt.bufPrintZ(&buf, "{d} {s}", .{ @abs(@as(i16, value) - 50) * 2, if (value == 50) "still" else if (i == 12) (if (value < 50) "left" else "right") else (if (value < 50) "down" else "up") }) catch unreachable else std.fmt.bufPrintZ(&buf, "{d}{s}", .{ value, suffix }) catch unreachable;
+        label(1084, y, 13, if (selected == i) peach else muted, reading);
         box(883, y + 14, 261, 4, 2, 0x47464e);
         box(883, y + 14, 261 * t, 4, 0, peach);
         dot(883 + 261 * t, y + 16, if (selected == i) 7 else 5.5, if (selected == i) peach else ink);
     }
     if (task != null or until > state.now()) {
         box(48, 494, 768, 43, 8, paper);
-        label(62, 521, 13, ink, if (task != null) "Preparing eight layers and animation cels..." else note);
+        label(62, 521, 13, ink, if (task != null) "Preparing layers and animation cels..." else note);
     }
 }
 fn notify(t: Text) void {
@@ -213,6 +224,7 @@ fn exportTask(s: sky.Scene, target: ?[32]u8) void {
     } else _ = std.fmt.bufPrintZ(&result, "Saved {s}", .{r.path}) catch std.fmt.bufPrintZ(&result, "Saved {s}", .{file}) catch unreachable;
 }
 fn commit() void {
+    if (model.frame >= model.scene.poses() - 1) model.playing = false;
     store.save(&model) catch {
         model = store.snapshot() catch model;
         drag = null;
@@ -222,8 +234,9 @@ fn commit() void {
 }
 fn setDrag(i: usize, x: f64) void {
     if (i == controls.len) {
+        selected = null;
         model.playing = false;
-        model.frame = @intFromFloat(@round(std.math.clamp((x - 169) / 518, 0, 1) * 47));
+        model.frame = @intFromFloat(@round(std.math.clamp((x - 169) / 518, 0, 1) * f(model.scene.poses() - 1)));
     } else {
         const s = controls[i];
         field(i).* = s.min + @as(u8, @intFromFloat(@round(std.math.clamp((x - 883) / 261, 0, 1) * f(s.max - s.min))));
@@ -239,14 +252,16 @@ fn click(x: f64, y: f64) void {
         }
         if (x >= 811 and x <= 986) return changeSession(true);
         if (x >= 655 and x <= 797) {
-            model.frame = model.current();
-            model.scene.seed = (model.scene.seed *% 1664525 +% 1013904223) % 100000;
+            model.scene.seed = store.randomSeed();
+            model.frame = 0;
+            model.playing = true;
             return commit();
         }
     }
     if (x >= 1090 and x <= 1150 and y >= 112 and y <= 148) {
-        model.frame = model.current();
-        model.scene = .{};
+        model.scene = .{ .seed = store.randomSeed() };
+        model.frame = 0;
+        model.playing = true;
         return commit();
     }
     if (x >= 32 and x < 832 and y >= 666 and y < 788) {
@@ -255,6 +270,12 @@ fn click(x: f64, y: f64) void {
         return commit();
     }
     if (y >= 567 and y <= 623) {
+        if (x >= 751 and x <= 831 or (x >= 42 and x <= 89 and model.current() == model.scene.poses() - 1)) {
+            model.frame = 0;
+            model.playing = true;
+            selected = null;
+            return commit();
+        }
         if (x >= 42 and x <= 89) {
             model.frame = model.current();
             model.playing = !model.playing;
@@ -290,6 +311,10 @@ pub fn run(shared: state.Store) !void {
     _ = c.XSelectInput(d, win, c.ExposureMask | c.StructureNotifyMask | c.KeyPressMask | c.ButtonPressMask | c.ButtonReleaseMask | c.Button1MotionMask);
     var close = c.XInternAtom(d, "WM_DELETE_WINDOW", 0);
     _ = c.XSetWMProtocols(d, win, &close, 1);
+    model.scene.seed = store.randomSeed();
+    model.frame = 0;
+    model.playing = true;
+    try store.save(&model);
     _ = c.XMapWindow(d, win);
     const surface = c.cairo_xlib_surface_create(d, win, c.XDefaultVisual(d, screen), width, height);
     defer c.cairo_surface_destroy(surface);
@@ -340,7 +365,7 @@ pub fn run(shared: state.Store) !void {
                                 v.* = if (key == c.XK_Left) @max(controls[i].min, v.* -| 1) else @min(controls[i].max, v.* + 1);
                             } else {
                                 model.playing = false;
-                                model.frame = (model.frame + @as(usize, if (key == c.XK_Left) 47 else 1)) % sky.frames;
+                                model.frame = if (key == c.XK_Left) model.frame -| 1 else @min(model.frame + 1, model.scene.poses() - 1);
                             }
                             commit();
                         },

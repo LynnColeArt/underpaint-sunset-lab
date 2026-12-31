@@ -60,7 +60,7 @@ fn call(a: A, fd: c_int, id: u32, name: Str, args: anytype) !Value {
     }
     return error.ResponseLimit;
 }
-pub fn deliver(a: A, id: Str, path: Str) !i64 {
+pub fn deliver(a: A, id: Str, path: Str, count: usize) !i64 {
     const list = try sessions(a);
     const target = for (list) |s| {
         if (std.mem.eql(u8, s.id, id)) break s;
@@ -88,7 +88,7 @@ pub fn deliver(a: A, id: Str, path: Str) !i64 {
         const stack = try call(a, fd, 3, "layers", .{ .bounds = false });
         if (stack != .object) return error.IncompleteImport;
         const layers = stack.object.get("layers") orelse return error.IncompleteImport;
-        if (layers != .array or layers.array.items.len != @import("scene.zig").layers.len) return error.IncompleteImport;
+        if (layers != .array or layers.array.items.len != count) return error.IncompleteImport;
         return bound.bound;
     }
     return error.Unbound;

@@ -18,7 +18,15 @@ zig-out/bin/sunset-lab
 Choose a color study, click Seed to change the landscape, then adjust the
 sun, clouds, peaks, water, birds and motion. Space toggles playback. Drag the
 time bar to hold a pose. Tab selects a slider and arrow keys adjust it.
-Reset restores Apricot Bay.
+Playback stops at twilight. Use Replay or press Space at the end to start
+again. Each launch, Seed click and Reset draws a fresh random seed.
+Reset restores the Apricot Bay controls. Replay keeps the current seed.
+
+Pan and tilt set horizontal and vertical camera travel. Center both for a
+stationary viewpoint and set End zoom to 100%. Zoom out to 60% or push in
+to 180%. The camera accelerates and decelerates smoothly, with stronger
+parallax on the near shore. Sun drift controls horizontal solar movement.
+Set Sailboats to 1–5 to include a fleet. At dusk the mast lights turn on.
 
 ## Send a scene to Underpaint
 
@@ -35,23 +43,26 @@ To save directly to a new file, use `zig-out/bin/sunset-lab render study.underpa
 
 | Layer, bottom to top | Content |
 | --- | --- |
-| Sky | Static gradient |
+| Sky | Gradient fading to night |
 | Sun and halo | Animated |
 | Clouds | Animated |
-| Far peaks | Static ridge |
-| Headlands | Static silhouette |
+| Far peaks | Distant ridge |
+| Headlands | Near silhouette |
 | Sea | Animated |
 | Light on water | Animated reflection |
-| Birds | Animated flock |
+| Birds | Flying flock with wingbeats |
+| Sailboats | Optional fleet with wakes and mast lights |
 
 The native project contains independently editable raster layers and cels.
 The lab embeds the recipe in `sunset-lab/scene.json` inside the initial archive.
 Changes in the lab require another export. Keep the original archive for
 the recipe because Underpaint may omit custom entries on resave.
 
-The canvas is 640 × 360. A loop has 48 distinct poses over 2–12 seconds on
-a 24 fps timeline. At six seconds each pose holds for three frames. Export
-buffers five cel books in memory, about 211 MiB before compression overhead.
+The canvas is 640 × 360. A one-way shot lasts 2–24 seconds and uses up to
+96 distinct poses at 24 timeline frames per second. The default 12 seconds
+holds each pose for three frames. Each layer's cels are compressed as they
+are drawn. Underpaint expands them in memory when loaded, so a full
+nine-layer shot needs about 760 MiB for the cels alone.
 
 ## MCP
 
@@ -65,7 +76,11 @@ and server processes need the same directory to edit together.
    `{"palette":1,"birds":8,"playing":false,"frame":12}`. Include
    `expected_revision` when editing collaboratively. On conflict, reread.
 3. Inspect `sunset_preview` with `{"frame":12}` for a PNG without seeking.
-   Pose numbers run from 0 to 47.
+   Pose numbers run from 0 to min(95, seconds × 24 − 1). Use
+   `{"frame":0,"playing":true}` to replay. Set `randomize` to true for a
+   new seed, or supply an explicit seed for reproducible output.
+   A shot with two sailboats and a gentle push can use
+   `{"boats":2,"pan":65,"tilt":53,"zoom":115,"seconds":12}`.
 4. Find the destination ID with `sunset_sessions`.
 5. Call `sunset_export` with `session_id` and optionally `expected_revision`.
    Check the returned path, tab and warning. Omit the session ID for disk only.
@@ -76,11 +91,12 @@ See [tool schemas](src/tools.json) for parameter bounds.
 
 ```sh
 zig build test --summary all
+tests/playback.sh
 zig build
 UNDERPAINT_BIN=/path/to/underpaint xvfb-run -a tests/live.sh
 ```
 
 The live test needs Bash, jq, ImageMagick and Xvfb. It uses an isolated
 runtime directory, checks that tab 1 stays active while tab 2 receives the
-layered animation, and compares the two compositors at poses 0 and 12.
+layered animation, and compares the two compositors at poses 0, 12 and 95 with boats enabled.
 The default Underpaint binary is ../goober/zig-out/bin/underpaint.

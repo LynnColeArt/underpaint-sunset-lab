@@ -34,6 +34,7 @@ fn run(a: A, store: state.Store, name: Str, args: V) !Str {
     const preview = eq(name, "sunset_preview");
     const send = eq(name, "sunset_export");
     var target: ?Str = null;
+    var reroll = false;
     var it = args.object.iterator();
     while (it.next()) |entry| {
         const k = entry.key_ptr.*;
@@ -48,6 +49,9 @@ fn run(a: A, store: state.Store, name: Str, args: V) !Str {
                 break;
             };
             if (target == null) return error.SessionGone;
+        } else if (edit and eq(k, "randomize")) {
+            if (v != .bool) return error.ExpectedBoolean;
+            reroll = v.bool;
         } else if (edit and eq(k, "playing")) {
             if (v != .bool) return error.ExpectedBoolean;
             s.playing = v.bool;
@@ -60,6 +64,16 @@ fn run(a: A, store: state.Store, name: Str, args: V) !Str {
             if (!matched) return error.UnknownControl;
         } else return error.UnknownParameter;
     }
+    if (reroll) {
+        if (args.object.contains("seed")) return error.ChooseSeedOrRandomize;
+        s.scene.seed = store.randomSeed();
+        if (!args.object.contains("frame")) s.frame = 0;
+    }
+    if (s.frame >= s.scene.poses()) {
+        if (args.object.contains("frame")) return error.OutOfRange;
+        s.frame = s.scene.poses() - 1;
+    }
+    if (s.playing and s.frame == s.scene.poses() - 1 and !args.object.contains("frame")) s.frame = 0;
     if (edit) try store.save(&s);
     if (preview) {
         const data = try @import("project.zig").preview(a, s.scene, s.frame);

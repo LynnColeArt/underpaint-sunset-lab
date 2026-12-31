@@ -16,7 +16,7 @@ pub const State = struct {
     pub fn current(self: State) usize {
         if (!self.playing or self.epoch == 0) return self.frame;
         const elapsed: usize = @intCast(@max(0, now() - self.epoch));
-        return (self.frame + elapsed * scene.frames / (@as(usize, self.scene.seconds) * 1000)) % scene.frames;
+        return @min(self.scene.poses() - 1, self.frame + elapsed * self.scene.poses() / (@as(usize, self.scene.seconds) * 1000));
     }
 };
 pub fn now() i64 {
@@ -49,8 +49,10 @@ pub const Store = struct {
         };
         var scratch: [8192]u8 = undefined;
         var fixed = std.heap.FixedBufferAllocator.init(&scratch);
-        const state = try std.json.parseFromSliceLeaky(State, fixed.allocator(), data, .{});
-        if (!state.scene.valid() or state.frame >= scene.frames or state.epoch < 0) return error.BadRecipe;
+        var state = try std.json.parseFromSliceLeaky(State, fixed.allocator(), data, .{});
+        // Upgrade the original six-second default once, preserving custom timings.
+        if (state.scene.seconds == 6 and std.mem.indexOf(u8, data, "\"zoom\"") == null) state.scene.seconds = 12;
+        if (!state.scene.valid() or state.frame >= state.scene.poses() or state.epoch < 0) return error.BadRecipe;
         return state;
     }
     pub fn save(self: Store, state: *State) !void {
@@ -60,6 +62,7 @@ pub const Store = struct {
         const old = try self.read();
         if (old.revision != state.revision) return error.RevisionConflict;
         var next = state.*;
+        next.frame = @min(next.frame, next.scene.poses() - 1);
         next.revision += 1;
         next.epoch = now();
         var buf: [4096]u8 = undefined;
@@ -70,10 +73,19 @@ pub const Store = struct {
         if (c.rename(self.tmp.ptr, self.file.ptr) != 0) return error.CommitFailed;
         state.* = next;
     }
+    pub fn randomSeed(self: Store) u32 {
+        var seed: u32 = undefined;
+        self.io.random(std.mem.asBytes(&seed));
+        return seed;
+    }
     pub fn snapshot(self: Store) !State {
         var s = try self.read();
-        if (s.epoch == 0) try self.save(&s);
+        if (s.epoch == 0) {
+            s.scene.seed = self.randomSeed();
+            try self.save(&s);
+        }
         s.frame = s.current();
+        if (s.frame == s.scene.poses() - 1) s.playing = false;
         s.epoch = now();
         return s;
     }
@@ -81,10 +93,16 @@ pub const Store = struct {
         const path = try std.fmt.allocPrint(a, "{s}/Sunset-{d}-{d}.underpaint", .{ self.root, s.seed, now() });
         try project.write(self.io, std.heap.smp_allocator, s, path);
         if (id) |target| {
-            const tab = live.deliver(a, target, path) catch |err| return .{ .path = path, .warning = @errorName(err) };
+            const tab = live.deliver(a, target, path, s.count()) catch |err| return .{ .path = path, .warning = @errorName(err) };
             return .{ .path = path, .tab = tab };
         }
         return .{ .path = path };
     }
 };
 pub const Result = struct { path: Str, tab: ?i64 = null, warning: ?Str = null };
+
+test "one-way clock holds at twilight until replay" {
+    const s = State{ .epoch = now() - 60000 };
+    try std.testing.expectEqual(s.scene.poses() - 1, s.current());
+    try std.testing.expectEqual(@as(usize, 0), (State{ .playing = false }).current());
+}

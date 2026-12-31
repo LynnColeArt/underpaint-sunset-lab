@@ -22,38 +22,19 @@ pub const Writer = struct {
     }
 
     pub fn add(w: *Writer, name: Bytes, data: Bytes) !void {
-        try w.writeEntry(name, data, data);
+        try w.writeEntry(name, data.len, std.hash.Crc32.hash(data), data);
     }
 
-    /// ZIP uses raw DEFLATE. Never grow a member or fail a save just because
-    /// compression needs additional workspace.
-    pub fn addCompressed(w: *Writer, a: Allocator, name: Bytes, data: Bytes) !void {
-        if (data.len > max_bytes) return error.ProjectTooLarge;
-        if (data.len < 2) return w.add(name, data);
-        const buf = a.alloc(u8, data.len - 1) catch return w.add(name, data);
-        defer a.free(buf);
-        var stream = std.mem.zeroes(z.z_stream);
-        if (z.deflateInit2_(&stream, z.Z_BEST_SPEED, z.Z_DEFLATED, -15, 8, z.Z_DEFAULT_STRATEGY, z.ZLIB_VERSION, @sizeOf(z.z_stream)) != z.Z_OK)
-            return w.add(name, data);
-        defer _ = z.deflateEnd(&stream);
-        stream.next_in = @constCast(data.ptr);
-        stream.avail_in = @intCast(data.len);
-        stream.next_out = buf.ptr;
-        stream.avail_out = @intCast(buf.len);
-        if (z.deflate(&stream, z.Z_FINISH) != z.Z_STREAM_END) return w.add(name, data);
-        try w.writeEntry(name, data, buf[0..stream.total_out]);
-    }
-
-    fn writeEntry(w: *Writer, name: Bytes, data: Bytes, payload: Bytes) !void {
+    fn writeEntry(w: *Writer, name: Bytes, length: usize, crc: u32, payload: Bytes) !void {
         if (w.count >= limit or w.offset + 30 + name.len + payload.len > max_bytes) return error.ProjectTooLarge;
         var block: [46]u8 = @splat(0);
         put(&block, 0, u32, 0x04034b50);
         put(&block, 4, u16, 20);
-        put(&block, 8, u16, if (payload.len < data.len) 8 else 0);
+        put(&block, 8, u16, if (payload.len != length) 8 else 0);
         put(&block, 12, u16, 33);
-        put(&block, 14, u32, std.hash.Crc32.hash(data));
+        put(&block, 14, u32, crc);
         put(&block, 18, u32, payload.len);
-        put(&block, 22, u32, data.len);
+        put(&block, 22, u32, length);
         put(&block, 26, u16, name.len);
         try w.emit(block[0..30]);
         try w.emit(name);
@@ -76,5 +57,39 @@ pub const Writer = struct {
         put(&end, 16, u32, w.offset);
         try w.emit(w.central.written());
         try w.emit(&end);
+    }
+};
+
+// Keep one stable DEFLATE stream per layer. Each frame is consumed once.
+pub const Book = struct {
+    stream: z.z_stream = std.mem.zeroes(z.z_stream),
+    crc: std.hash.Crc32 = std.hash.Crc32.init(),
+    bytes: std.ArrayList(u8) = .empty,
+    pub fn start(b: *Book) !void {
+        if (z.deflateInit2_(&b.stream, z.Z_BEST_SPEED, z.Z_DEFLATED, -15, 8, z.Z_DEFAULT_STRATEGY, z.ZLIB_VERSION, @sizeOf(z.z_stream)) != z.Z_OK) return error.Compression;
+    }
+    pub fn deinit(b: *Book, a: Allocator) void {
+        if (b.stream.state != null) _ = z.deflateEnd(&b.stream);
+        b.bytes.deinit(a);
+    }
+    pub fn push(b: *Book, a: Allocator, src: Bytes) !void {
+        b.crc.update(src);
+        b.stream.next_in = @constCast(src.ptr);
+        b.stream.avail_in = @intCast(src.len);
+        const flushing = src.len == 0;
+        while (true) {
+            var buf: [32768]u8 = undefined;
+            b.stream.next_out = &buf;
+            b.stream.avail_out = buf.len;
+            const status = z.deflate(&b.stream, if (flushing) z.Z_FINISH else z.Z_NO_FLUSH);
+            if (status != z.Z_OK and status != z.Z_STREAM_END) return error.Compression;
+            try b.bytes.appendSlice(a, buf[0 .. buf.len - b.stream.avail_out]);
+            if (status == z.Z_STREAM_END or (!flushing and b.stream.avail_in == 0)) break;
+        }
+    }
+    pub fn finish(b: *Book, a: Allocator, w: *Writer, name: Bytes) !void {
+        try b.push(a, "");
+        if (b.bytes.items.len >= b.stream.total_in) return error.InvalidBook;
+        try w.writeEntry(name, b.stream.total_in, b.crc.final(), b.bytes.items);
     }
 };
