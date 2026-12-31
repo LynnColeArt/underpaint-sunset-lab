@@ -1,5 +1,6 @@
 //! Small ZIP32 profile for raster projects. Store already-compressed PNGs
 //! directly. Adapted from Underpaint src/engine/archive.zig.
+//! See docs/Underpaint-LICENSE.txt for the original MIT notice.
 const std = @import("std");
 const z = @cImport(@cInclude("zlib.h"));
 const Bytes = []const u8;

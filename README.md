@@ -1,102 +1,119 @@
-# Sunset Lab
+# Underpaint Sunset Lab
 
-A native Zig sunset instrument for Underpaint. The desktop and MCP share a
-deterministic renderer, a playback clock and one editable scene.
+Compose a sunset, direct the camera, and take the scene apart in Underpaint.
 
-![The Apricot Bay study playing in Sunset Lab](docs/studio.png)
+<p align="center">
+  <img src="docs/last-crossing.webp" width="640" alt="Two sailboats cross a mountain bay as the sun sinks, birds fly out of view and mast lights come on.">
+  <br>
+  <em>Last Crossing · seed 713 · 12 seconds · nine layers</em>
+</p>
 
-## Run
+[Watch the 43-second walkthrough](docs/walkthrough.mp4) · [Build the lab](#build-the-lab) · [Connect an MCP client](#connect-an-mcp-client) · [MIT license](LICENSE)
 
-On Linux with X11 or XWayland, use Zig 0.16.0, pkg-config and development
-headers for X11, Cairo, libpng and zlib.
+Sunset Lab is a small procedural animation studio written in Zig. Drag the sun across the sky and its reflection follows. Lower the ridges to open the bay. Add a few sailboats and watch their mast lights come on at dusk.
+
+You can run the lab on its own. If you have Underpaint open, **Export layers** sends the shot to a new tab with the sky, water, flock and other elements on separate tracks. A person at the desktop and an agent using the Model Context Protocol (MCP) can work on the same scene.
+
+![Sunset Lab showing the camera controls, timeline and four color studies](docs/studio.png)
+
+## Build the lab
+
+Tested on Linux with Zig **0.16.0**. The desktop uses X11 or XWayland. Install Zig separately and make sure `zig` is on your PATH. On Debian or Ubuntu, install the development libraries with
 
 ```sh
+sudo apt install pkg-config libx11-dev libcairo2-dev libpng-dev zlib1g-dev
+gh repo clone LynnColeArt/underpaint-sunset-lab
+cd underpaint-sunset-lab
 zig build
-zig-out/bin/sunset-lab
+./zig-out/bin/sunset-lab
 ```
 
-Choose a color study, click Seed to change the landscape, then adjust the
-sun, clouds, peaks, water, birds and motion. Space toggles playback. Drag the
-time bar to hold a pose. Tab selects a slider and arrow keys adjust it.
-Playback stops at twilight. Use Replay or press Space at the end to start
-again. Each launch, Seed click and Reset draws a fresh random seed.
-Reset restores the Apricot Bay controls. Replay keeps the current seed.
+The clone command uses GitHub CLI. You can also [download the source](https://github.com/LynnColeArt/underpaint-sunset-lab/archive/refs/heads/main.zip) and run the last two commands from the extracted directory.
 
-Pan and tilt set horizontal and vertical camera travel. Center both for a
-stationary viewpoint and set End zoom to 100%. Zoom out to 60% or push in
-to 180%. The camera accelerates and decelerates smoothly, with stronger
-parallax on the near shore. Sun drift controls horizontal solar movement.
-Set Sailboats to 1–5 to include a fleet. At dusk the mast lights turn on.
+## Direct your first shot
 
-## Send a scene to Underpaint
+1. **Find a shoreline.** Click **Seed** to roll a new landscape. Try Apricot Bay, Blue Hour, Rose Quartz and Golden Isles on the same terrain.
+2. **Set the light.** Drag the time bar to pause. Increase Sun size and adjust the Reflection slider. Change Waves to break the light into ripples.
+3. **Give the scene some life.** Set Sailboats to 2 and adjust Birds. Both can go to zero.
+4. **Frame the ending.** Scrub near the end, then adjust Pan, Tilt and End zoom. Nearby headlands move faster than distant peaks. For a fixed camera, center Pan and Tilt and set End zoom to 100%.
+5. **Press Replay.** The sun sets, the flock leaves and the shot holds at twilight. Only the web preview above repeats automatically.
 
-Start Underpaint before opening the lab. The session button beside Export
-layers cycles through discovered sessions and refreshes discovery. One
-running session is selected automatically at launch. With multiple sessions,
-choose the destination explicitly.
+Space toggles playback or restarts a finished shot. Tab selects a slider and the arrow keys adjust it. Replay keeps the seed. Launching the desktop, clicking Seed or choosing Reset draws a fresh seed. Reset also restores the default controls.
 
-Export layers writes a fresh project to `~/Pictures/Sunset Lab` and loads it
-in a new background tab of the chosen session. Switch to that tab and play
-the timeline. Loading is guarded by the new document's identity and revision.
-If no session is connected, the project remains available locally.
-To save directly to a new file, use `zig-out/bin/sunset-lab render study.underpaint`.
+## Take it into Underpaint
 
-| Layer, bottom to top | Content |
+Start a compatible Underpaint desktop with live MCP enabled. The lab selects a single detected session automatically. Click the session control beside **Export layers** to refresh or cycle through multiple sessions.
+
+Export saves a new `.underpaint` file in `~/Pictures/Sunset Lab` and opens it in a **background tab** of the chosen session. Select that tab to play or edit the animation. The lab checks the new document’s identity and revision before loading. The local copy remains available if the connection drops.
+
+| From back to front | What you can edit separately |
 | --- | --- |
-| Sky | Gradient fading to night |
-| Sun and halo | Animated |
-| Clouds | Animated |
-| Far peaks | Distant ridge |
-| Headlands | Near silhouette |
-| Sea | Animated |
-| Light on water | Animated reflection |
-| Birds | Flying flock with wingbeats |
-| Sailboats | Optional fleet with wakes and mast lights |
+| Sky | The gradient from daylight to twilight |
+| Sun and halo | The sinking disc and its glow |
+| Clouds | Drifting cloud cover |
+| Far peaks | The distant mountain ridge |
+| Headlands | The near shore |
+| Sea | The moving surface |
+| Light on water | The reflected sunlight |
+| Birds | The flock and its wingbeats |
+| Sailboats | Optional ninth layer with sails, wakes and lights |
 
-The native project contains independently editable raster layers and cels.
-The lab embeds the recipe in `sunset-lab/scene.json` inside the initial archive.
-Changes in the lab require another export. Keep the original archive for
-the recipe because Underpaint may omit custom entries on resave.
+The layers contain raster cels. To change the procedural settings, revise the shot in the lab and export again. The original archive includes the recipe at `sunset-lab/scene.json`. Keep that archive if you need the recipe later, as Underpaint may omit custom entries when saving.
 
-The canvas is 640 × 360. A one-way shot lasts 2–24 seconds and uses up to
-96 distinct poses at 24 timeline frames per second. The default 12 seconds
-holds each pose for three frames. Each layer's cels are compressed as they
-are drawn. Underpaint expands them in memory when loaded, so a full
-nine-layer shot needs about 760 MiB for the cels alone.
+**Output limits.** The canvas is 640 × 360. Shots run for 2–24 seconds with up to 96 distinct poses on a 24 fps timeline. The default 12-second shot holds each pose for three frames. A nine-layer project with 96 poses needs about 760 MiB for the expanded cels alone in Underpaint.
 
-## MCP
-
-Register the absolute binary path with the argument `mcp` as a stdio server.
-No display is needed to run the server. Set `SUNSET_LAB_HOME` to an absolute
-directory to isolate a scene or choose another output location. Desktop
-and server processes need the same directory to edit together.
-
-1. Read `sunset_scene` for current settings and revision.
-2. Use `sunset_set` with a partial update such as
-   `{"palette":1,"birds":8,"playing":false,"frame":12}`. Include
-   `expected_revision` when editing collaboratively. On conflict, reread.
-3. Inspect `sunset_preview` with `{"frame":12}` for a PNG without seeking.
-   Pose numbers run from 0 to min(95, seconds × 24 − 1). Use
-   `{"frame":0,"playing":true}` to replay. Set `randomize` to true for a
-   new seed, or supply an explicit seed for reproducible output.
-   A shot with two sailboats and a gentle push can use
-   `{"boats":2,"pan":65,"tilt":53,"zoom":115,"seconds":12}`.
-4. Find the destination ID with `sunset_sessions`.
-5. Call `sunset_export` with `session_id` and optionally `expected_revision`.
-   Check the returned path, tab and warning. Omit the session ID for disk only.
-
-See [tool schemas](src/tools.json) for parameter bounds.
-
-## Verification
+For a local export without a running desktop, choose a filename that does not already exist.
 
 ```sh
+./zig-out/bin/sunset-lab render study.underpaint
+```
+
+## Connect an MCP client
+
+Register the absolute path to the executable with the argument `mcp` as a stdio server. For example, in Codex CLI run
+
+```sh
+codex mcp add sunset-lab -- "$PWD/zig-out/bin/sunset-lab" mcp
+```
+
+The server works headlessly. By default it shares the desktop’s scene in `~/Pictures/Sunset Lab/scene.json`. Set `SUNSET_LAB_HOME` to an absolute directory to isolate a study. Use the same directory for both processes when collaborating.
+
+| Tool | Purpose |
+| --- | --- |
+| `sunset_scene` | Read the current recipe, pose and revision. |
+| `sunset_set` | Update any subset of controls atomically. |
+| `sunset_preview` | Return a PNG of a pose without moving the playhead. |
+| `sunset_sessions` | Discover live Underpaint session IDs. |
+| `sunset_export` | Write the project. Include a session ID for live delivery and check the returned tab and warning. |
+
+### Recreate Last Crossing
+
+Pass these arguments to `sunset_set` to reproduce the opening study. When working with another artist, read `sunset_scene` first and pass its `revision` as `expected_revision` on edits and exports. If an edit conflicts, reread the scene before retrying.
+
+```json
+{
+  "seed": 713, "palette": 0,
+  "sun_x": 59, "elevation": 36, "radius": 55, "glow": 72,
+  "clouds": 52, "peaks": 56, "waves": 48, "shimmer": 80,
+  "birds": 5, "boats": 2, "travel": 42,
+  "pan": 65, "tilt": 53, "zoom": 115,
+  "seconds": 12, "frame": 0, "playing": true
+}
+```
+
+Try `sunset_preview` with `{"frame":48}` to see the halfway point. Lab poses start at zero and end at `min(95, seconds × 24 − 1)`. The matching Underpaint timeline starts at frame one. See the [tool schemas](src/tools.json) for every control and its range.
+
+## Verify a build
+
+```sh
+zig build
 zig build test --summary all
 tests/playback.sh
-zig build
 UNDERPAINT_BIN=/path/to/underpaint xvfb-run -a tests/live.sh
 ```
 
-The live test needs Bash, jq, ImageMagick and Xvfb. It uses an isolated
-runtime directory, checks that tab 1 stays active while tab 2 receives the
-layered animation, and compares the two compositors at poses 0, 12 and 95 with boats enabled.
-The default Underpaint binary is ../goober/zig-out/bin/underpaint.
+The playback test uses Bash and jq. The optional live test also needs Underpaint, ImageMagick and Xvfb. It starts an isolated desktop, checks that the original tab stays active, and compares Underpaint’s rendered output with the lab at poses 0, 12 and 95.
+
+## License
+
+[MIT](LICENSE) © 2026 Lynn Cole. The ZIP writer in [archive.zig](src/archive.zig) adapts Underpaint code distributed under its [original MIT notice](docs/Underpaint-LICENSE.txt).
