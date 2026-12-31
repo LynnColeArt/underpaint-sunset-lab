@@ -1,0 +1,145 @@
+{
+  "tools": [
+    {
+      "name": "sunset_scene",
+      "description": "Inspect the shared desktop recipe, revision and current pose. Frame numbers are 0–47.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sunset_set",
+      "description": "Patch scene controls and playback atomically. Pass expected_revision to guard shared work. Pause and set frame to hold a pose.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "palette": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3,
+            "description": "0 Apricot Bay, 1 Blue Hour, 2 Rose Quartz, 3 Golden Isles"
+          },
+          "sun_x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "elevation": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "radius": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "glow": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "clouds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "peaks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "waves": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "shimmer": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "birds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 12
+          },
+          "travel": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 12
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 47
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sunset_preview",
+      "description": "Render the selected pose as PNG without changing playback.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 47
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sunset_sessions",
+      "description": "List available Underpaint desktop session IDs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sunset_export",
+      "description": "Save an eight-layer animated Underpaint project. Supply session_id from sunset_sessions to also load into a fresh background tab. Check tab and warning.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

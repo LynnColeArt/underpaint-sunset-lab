@@ -1,0 +1,80 @@
+//! Small ZIP32 profile for raster projects. Store already-compressed PNGs
+//! directly. Adapted from Underpaint src/engine/archive.zig.
+const std = @import("std");
+const z = @cImport(@cInclude("zlib.h"));
+const Bytes = []const u8;
+const Allocator = std.mem.Allocator;
+pub const max_bytes = 1536 * 1024 * 1024;
+const limit = 64;
+fn put(buf: []u8, p: usize, comptime T: type, n: usize) void {
+    std.mem.writeInt(T, buf[p..][0..@sizeOf(T)], @intCast(n), .little);
+}
+pub const Writer = struct {
+    sink: union(enum) { file: struct { io: std.Io, handle: std.Io.File }, memory: *std.Io.Writer },
+    offset: usize = 0,
+    count: usize = 0,
+    central: std.Io.Writer.Allocating,
+    fn emit(w: *Writer, b: Bytes) !void {
+        switch (w.sink) {
+            .file => |out| try out.handle.writeStreamingAll(out.io, b),
+            .memory => |out| try out.writeAll(b),
+        }
+    }
+
+    pub fn add(w: *Writer, name: Bytes, data: Bytes) !void {
+        try w.writeEntry(name, data, data);
+    }
+
+    /// ZIP uses raw DEFLATE. Never grow a member or fail a save just because
+    /// compression needs additional workspace.
+    pub fn addCompressed(w: *Writer, a: Allocator, name: Bytes, data: Bytes) !void {
+        if (data.len > max_bytes) return error.ProjectTooLarge;
+        if (data.len < 2) return w.add(name, data);
+        const buf = a.alloc(u8, data.len - 1) catch return w.add(name, data);
+        defer a.free(buf);
+        var stream = std.mem.zeroes(z.z_stream);
+        if (z.deflateInit2_(&stream, z.Z_BEST_SPEED, z.Z_DEFLATED, -15, 8, z.Z_DEFAULT_STRATEGY, z.ZLIB_VERSION, @sizeOf(z.z_stream)) != z.Z_OK)
+            return w.add(name, data);
+        defer _ = z.deflateEnd(&stream);
+        stream.next_in = @constCast(data.ptr);
+        stream.avail_in = @intCast(data.len);
+        stream.next_out = buf.ptr;
+        stream.avail_out = @intCast(buf.len);
+        if (z.deflate(&stream, z.Z_FINISH) != z.Z_STREAM_END) return w.add(name, data);
+        try w.writeEntry(name, data, buf[0..stream.total_out]);
+    }
+
+    fn writeEntry(w: *Writer, name: Bytes, data: Bytes, payload: Bytes) !void {
+        if (w.count >= limit or w.offset + 30 + name.len + payload.len > max_bytes) return error.ProjectTooLarge;
+        var block: [46]u8 = @splat(0);
+        put(&block, 0, u32, 0x04034b50);
+        put(&block, 4, u16, 20);
+        put(&block, 8, u16, if (payload.len < data.len) 8 else 0);
+        put(&block, 12, u16, 33);
+        put(&block, 14, u32, std.hash.Crc32.hash(data));
+        put(&block, 18, u32, payload.len);
+        put(&block, 22, u32, data.len);
+        put(&block, 26, u16, name.len);
+        try w.emit(block[0..30]);
+        try w.emit(name);
+        try w.emit(payload);
+        std.mem.copyBackwards(u8, block[6..32], block[4..30]);
+        put(&block, 0, u32, 0x02014b50);
+        put(&block, 42, u32, w.offset);
+        try w.central.writer.writeAll(&block);
+        try w.central.writer.writeAll(name);
+        w.count += 1;
+        w.offset += 30 + name.len + payload.len;
+    }
+    pub fn finish(w: *Writer) !void {
+        var end: [22]u8 = @splat(0);
+        if (w.offset + w.central.written().len + end.len > max_bytes) return error.ProjectTooLarge;
+        put(&end, 0, u32, 0x06054b50);
+        put(&end, 8, u16, w.count);
+        put(&end, 10, u16, w.count);
+        put(&end, 12, u32, w.central.written().len);
+        put(&end, 16, u32, w.offset);
+        try w.emit(w.central.written());
+        try w.emit(&end);
+    }
+};
